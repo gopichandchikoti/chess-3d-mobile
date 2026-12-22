@@ -29,14 +29,48 @@ describe('original local engine', () => {
     abort.abort();
     await expect(search(game, 'hard', abort.signal, runtime)).rejects.toThrow('cancelled');
     const pending = new AbortController();
+    let clock = 0;
     const yielding = {
       ...runtime,
+      now: () => clock++,
       yieldControl: async () => {
         pending.abort();
       },
     };
     await expect(search(game, 'hard', pending.signal, yielding)).rejects.toThrow('cancelled');
   });
+  it('pauses for the screen by elapsed time, so slow browser timers do not weaken it', async () => {
+    let clock = 0;
+    let pauses = 0;
+    const browser = {
+      ...runtime,
+      now: () => {
+        clock += 0.5;
+        return clock;
+      },
+      yieldControl: async () => {
+        pauses++;
+        clock += 4;
+      },
+    };
+    const result = await search(game, 'hard', new AbortController().signal, browser);
+    expect(result.depth).toBeGreaterThanOrEqual(3);
+    expect(pauses).toBeGreaterThan(5);
+    expect(clock).toBeLessThan(1900);
+  }, 20000);
+  it('searches further on hard than on medium in ordinary openings and middlegames', async () => {
+    for (const fen of [
+      'r1bqkbnr/pppp1ppp/2n5/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R b KQkq - 3 3',
+      'r2q1rk1/pp2bppp/2n1pn2/2pp4/3P1B2/2PBPN2/PP1N1PPP/R2Q1RK1 w - - 0 10',
+    ]) {
+      const position = importGame(game, fen, 'fen');
+      if (!position.ok) throw new Error('fixture');
+      const medium = await search(position.value, 'medium', new AbortController().signal, runtime);
+      const hard = await search(position.value, 'hard', new AbortController().signal, runtime);
+      expect(medium.depth).toBe(2);
+      expect(hard.depth).toBeGreaterThan(medium.depth);
+    }
+  }, 30000);
   it('stops at time and node budgets, handles terminal positions and evaluates both colors', async () => {
     let clock = 0;
     const timed = {

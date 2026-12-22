@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Modal, TextInput, View } from 'react-native';
 import { coordinateMove, endGame, importGame, isSquare, moveGame, undoGame, viewGame } from '../core/chess';
 import { assistantText, copy, names, outcomeText, sideName } from '../core/content';
@@ -19,7 +19,7 @@ interface Props {
   restart: () => void;
 }
 export function Game({ game, data, ui, update, restart }: Props) {
-  const view = viewGame(game);
+  const view = useMemo(() => viewGame(game), [game]);
   const [selected, setSelected] = useState<Square | null>(null);
   const [message, setMessage] = useState('');
   const [promotion, setPromotion] = useState<{ from: Square; to: Square } | null>(null);
@@ -41,6 +41,11 @@ export function Game({ game, data, ui, update, restart }: Props) {
   }, [game]);
   const change = (next: GameRecord) =>
     update((current) => (current.current === game ? withCurrent(current, next) : current));
+  // A loaded position is a game of its own; sharing the old identity would erase that game's result.
+  const load = (next: GameRecord) => {
+    const now = Date.now();
+    change({ ...next, id: `${String(now)}-loaded`, createdAt: now });
+  };
   const play = (san: string) => {
     if (!playable) return;
     const result = moveGame(game, san);
@@ -246,7 +251,7 @@ export function Game({ game, data, ui, update, restart }: Props) {
             : copy.none}
         </Label>
       </Panel>
-      <ImportExport game={game} onLoad={change} ui={ui} />
+      <ImportExport game={game} onLoad={load} ui={ui} />
       <Modal
         visible={promotion !== null}
         transparent

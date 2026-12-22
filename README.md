@@ -16,10 +16,9 @@ moves, a deterministic coach, six lessons, saved games/progress, themes, reduced
 motion and reset controls. Portable rules and storage support bounded validated
 move histories and FEN/PGN handling; see [STORAGE_SCHEMA.md](STORAGE_SCHEMA.md).
 
-[VALIDATION.md](VALIDATION.md) is currently a work-in-progress record. Source and
-build scripts do not establish a completed Android or iOS release. This README
-does not claim native visual, performance or signing verification from the
-documentation review.
+[VALIDATION.md](VALIDATION.md) records the latest checks: an Android release build
+played on an emulator, and no iOS build yet. There is no signed store release. This README
+does not claim performance on a physical phone.
 
 ## Requirements and quick start
 
@@ -117,6 +116,7 @@ the appropriate Apple toolchain separately.
 | Native app cannot find Metro     | Server port, device connectivity and development-build setup.                |
 | GL scene fails to initialise     | Native Expo GL build and the surfaced renderer error.                        |
 | Windows native compilation fails | SDK/JDK, installed CMake/Hermes and the documented short-path build helpers. |
+| Windows build says it cannot start CMake | Build from a short folder without spaces, such as `C:\chess`; the generated paths are too long otherwise. |
 | Core parity fails                | Sibling path and the exact changed mirrored files.                           |
 | Saved data differs from Web      | Each installation has independent local storage; no sync is implemented.     |
 

@@ -129,3 +129,12 @@ it('recovers from corrupted local data without crashing', async () => {
   await press(copy.close);
   await screen.findByText(copy.exitMessage);
 });
+
+it('says that starting a new game replaces one still in progress', async () => {
+  const current = { ...createGame('saved', 1, 'local', 'medium'), moves: ['e4'] };
+  await AsyncStorage.setItem('chess-3d.library', JSON.stringify({ ...emptyLibrary(), current }));
+  await render(<App />);
+  await screen.findByText(copy.resume);
+  await press(copy.local);
+  await screen.findByText(copy.replaceNote);
+});

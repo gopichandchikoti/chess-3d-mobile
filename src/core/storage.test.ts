@@ -23,7 +23,24 @@ describe('local data trust boundary', () => {
       { current: {} },
       { settings: { ...base.settings, theme: 'remote' } },
     ])
-      expect(decodeLibrary(JSON.stringify({ ...base, ...change })).issue).toBe('corrupt');
+      expect(decodeLibrary(JSON.stringify({ ...base, ...change }))).toEqual({ data: base, issue: 'partial' });
+  });
+  it('keeps every readable game, lesson and setting when one stored entry is damaged', () => {
+    const finished = endGame(createGame('good', 1, 'robot', 'hard'), 'agreement');
+    if (!finished.ok) throw new Error('fixture');
+    const saved = {
+      ...emptyLibrary(),
+      settings: { theme: 'dark', reducedMotion: true, showLegal: 'yes', autoRotate: true },
+      current: createGame('now', 2, 'local', 'easy'),
+      history: [{ ...finished.value, moves: ['e9'] }, finished.value],
+      lessons: ['lesson-2', 'lesson-99'],
+    };
+    const { data, issue } = decodeLibrary(JSON.stringify(saved));
+    expect(issue).toBe('partial');
+    expect(data.history).toEqual([finished.value]);
+    expect(data.current).toEqual(saved.current);
+    expect(data.lessons).toEqual(['lesson-2']);
+    expect(data.settings).toEqual({ theme: 'dark', reducedMotion: true, showLegal: true, autoRotate: true });
   });
   it('rejects bad records and replays moves before trusting them', () => {
     const base = createGame('valid', 0, 'robot', 'hard');
@@ -52,7 +69,7 @@ describe('local data trust boundary', () => {
     expect(twice.history).toHaveLength(1);
     expect(withCurrent(twice, game).history).toHaveLength(0);
     expect(decodeLibrary(JSON.stringify(twice)).issue).toBeNull();
-    expect(decodeLibrary(JSON.stringify({ ...twice, history: [game] })).issue).toBe('corrupt');
+    expect(decodeLibrary(JSON.stringify({ ...twice, history: [game] })).issue).toBe('partial');
   });
   it('serializes writes, exposes errors and supports reset without deleting other keys', async () => {
     const calls: string[] = [];

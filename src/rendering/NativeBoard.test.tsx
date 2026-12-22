@@ -86,7 +86,7 @@ it('supports native orbit, pinch, zoom bounds and background cleanup', async () 
   await act(async () => lifecycle.value?.('background'));
   expect(mockFrame.value).toBe('never');
   await act(async () => lifecycle.value?.('active'));
-  expect(mockFrame.value).toBe('always');
+  expect(mockFrame.value).toBe('demand');
   await rendered.unmount();
   expect(remove).toHaveBeenCalled();
   jest.restoreAllMocks();

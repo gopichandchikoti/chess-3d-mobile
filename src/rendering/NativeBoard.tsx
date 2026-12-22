@@ -60,7 +60,7 @@ export function NativeBoard({
   return (
     <View>
       <View style={{ height: 360 }} {...responder.panHandlers} accessibilityLabel={copy.title}>
-        <Canvas frameloop={active ? 'always' : 'never'} camera={{ position: [0, 9, 9], fov: 42 }}>
+        <Canvas frameloop={active ? 'demand' : 'never'} camera={{ position: [0, 9, 9], fov: 42 }}>
           <BoardScene
             view={view}
             palette={ui.palette}

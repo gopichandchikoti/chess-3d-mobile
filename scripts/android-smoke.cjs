@@ -5,14 +5,16 @@ const { execFileSync } = require('node:child_process');
 const sdk = process.env.ANDROID_HOME;
 if (!sdk) throw new Error('ANDROID_HOME is required.');
 const adb = path.join(sdk, 'platform-tools', process.platform === 'win32' ? 'adb.exe' : 'adb');
-const serial = 'emulator-5562';
+// Set both to test another emulator. Its Chess 3D data is erased.
+const serial = process.env.CHESS3D_SERIAL ?? 'emulator-5562';
+const avd = process.env.CHESS3D_AVD ?? 'Chess3D_Agent_20261026';
 const call = (...args) => execFileSync(adb, ['-s', serial, ...args], { encoding: 'utf8', timeout: 25000 });
 assert.ok(
   call('emu', 'avd', 'name')
     .split(/[\r\n]+/)
     .map((line) => line.trim())
-    .includes('Chess3D_Agent_20261026'),
-  'Only the isolated Chess3D AVD may be tested.',
+    .includes(avd),
+  `Only the isolated ${avd} emulator may be tested.`,
 );
 const pause = (ms = 350) => new Promise((resolve) => setTimeout(resolve, ms));
 const events = [];
@@ -171,7 +173,7 @@ async function record(name, task) {
   });
   fs.writeFileSync(
     'artifacts/android-smoke.json',
-    JSON.stringify({ serial, avd: 'Chess3D_Agent_20261026', release: true, metroStarted: false, events }, null, 2),
+    JSON.stringify({ serial, avd, release: true, metroStarted: false, events }, null, 2),
   );
 })().catch((error) => {
   fs.writeFileSync('artifacts/android-smoke.json', JSON.stringify({ serial, events, failure: error.message }, null, 2));

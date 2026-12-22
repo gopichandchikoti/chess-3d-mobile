@@ -27,6 +27,7 @@ export function serialStorage(storage: StringStorage): StringStorage {
     return next;
   };
   return {
+    ...storage,
     get: () => storage.get(),
     set: (value) => enqueue(() => storage.set(value)),
     remove: () => enqueue(() => storage.remove()),

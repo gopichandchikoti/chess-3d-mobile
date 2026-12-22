@@ -3,10 +3,9 @@ import { assistantText } from './content';
 
 it('explains last moves, captures, castling, promotions and difficulty advice locally', () => {
   const view = viewGame(createGame('assistant', 0, 'robot', 'easy'));
+  const expected = { easy: 'legal destination', medium: 'Compare', hard: 'strongest reply' };
   for (const difficulty of ['easy', 'medium', 'hard'] as const)
-    expect(assistantText(view, difficulty)).toContain(
-      difficulty === 'easy' ? 'legal destination' : difficulty === 'medium' ? 'Compare' : 'strongest reply',
-    );
+    expect(assistantText(view, difficulty)).toContain(expected[difficulty]);
   const moved = { ...view, turn: 'b' as const, lastMove: { from: 'e2' as const, to: 'e4' as const }, history: ['e4'] };
   expect(assistantText(moved)).toContain('from e2 to e4');
   expect(assistantText({ ...moved, lastMove: { from: 'e7', to: 'e5' }, history: ['exd5'] })).toContain('capturing');

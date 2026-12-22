@@ -35,8 +35,10 @@ jest.mock('../rendering/NativeBoard', () => {
       ),
   };
 });
+let finished = 0;
 function Harness({ record }: { record: GameRecord }) {
   const [data, setData] = useState<LibraryData>(() => withCurrent(emptyLibrary(), record));
+  finished = data.history.length;
   return (
     <Game
       game={data.current ?? record}
@@ -144,4 +146,15 @@ it('cancels a pending hint when a legal move changes its position', async () => 
   await press(copy.move);
   await screen.findByRole('header', { name: 'Black to move' });
   expect(signals[0]?.aborted).toBe(true);
+});
+
+it('keeps a finished game in the history when another position is loaded after it', async () => {
+  const over = setup();
+  over.outcome = { winner: 'b', reason: 'resignation' };
+  await render(<Harness record={over} />);
+  expect(finished).toBe(1);
+  await fireEvent.changeText(screen.getByLabelText(copy.importLabel), '7k/P7/8/8/8/8/8/7K w - - 0 1');
+  await press(copy.importAction);
+  await screen.findByRole('header', { name: 'White to move' });
+  expect(finished).toBe(1);
 });

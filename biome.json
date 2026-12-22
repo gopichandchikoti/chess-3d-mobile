@@ -13,7 +13,8 @@
       "!**/pnpm-lock.yaml",
       "!**/test-results",
       "!**/playwright-report",
-      "!**/.scratch"
+      "!**/.scratch",
+      "!**/*.md"
     ]
   },
   "formatter": {
