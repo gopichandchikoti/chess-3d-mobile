@@ -2,11 +2,21 @@ import { useCallback, useEffect, useState } from 'react';
 import { copy } from '../core/content';
 import type { LibraryData, StringStorage } from '../core/contracts';
 import { emptyLibrary } from '../core/schema';
+import type { StorageIssue } from '../core/storage';
 import { decodeLibrary } from '../core/storage';
+
+const warnings: Record<NonNullable<StorageIssue>, string> = {
+  corrupt: copy.corrupt,
+  oversized: copy.corrupt,
+  partial: copy.partial,
+  unsupported: copy.newerData,
+};
 export function useLibrary(storage: StringStorage) {
   const [data, setData] = useState<LibraryData>(emptyLibrary);
   const [ready, setReady] = useState(false);
   const [dirty, setDirty] = useState(false);
+  // Saves that could not be read, or belong to a newer version, must survive this session unchanged.
+  const [locked, setLocked] = useState(false);
   const [storageError, setStorageError] = useState('');
   useEffect(() => {
     let active = true;
@@ -17,10 +27,12 @@ export function useLibrary(storage: StringStorage) {
         const decoded = raw === null ? { data: emptyLibrary(), issue: null } : decodeLibrary(raw);
         if (!active) return;
         setData(decoded.data);
-        setStorageError(decoded.issue ? copy.corrupt : '');
+        setLocked(decoded.issue === 'unsupported');
+        setStorageError(decoded.issue ? warnings[decoded.issue] : '');
         setReady(true);
       } catch {
         if (active) {
+          setLocked(true);
           setStorageError(copy.storageError);
           setReady(true);
         }
@@ -32,7 +44,7 @@ export function useLibrary(storage: StringStorage) {
     };
   }, [storage]);
   useEffect(() => {
-    if (!ready || !dirty) return;
+    if (!ready || !dirty || locked) return;
     let active = true;
     storage.set(JSON.stringify(data)).then(
       () => {
@@ -45,7 +57,7 @@ export function useLibrary(storage: StringStorage) {
     return () => {
       active = false;
     };
-  }, [data, dirty, ready, storage]);
+  }, [data, dirty, locked, ready, storage]);
   const update = useCallback((change: (current: LibraryData) => LibraryData) => {
     setDirty(true);
     setData(change);
@@ -54,6 +66,7 @@ export function useLibrary(storage: StringStorage) {
     try {
       await storage.remove();
       setDirty(false);
+      setLocked(false);
       setData(emptyLibrary());
       setStorageError('');
     } catch {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AccessibilityInfo,
   BackHandler,
@@ -56,6 +56,7 @@ export default function App() {
   }, [screen]);
   const theme = data.settings.theme === 'system' ? (system === 'dark' ? 'dark' : 'light') : data.settings.theme;
   const ui = { palette: palettes[theme], reduced: reduced || data.settings.reducedMotion };
+  const preview = useMemo(() => (data.current ? viewGame(data.current) : opening), [data.current]);
   const setup = (next: Mode) => {
     setMode(next);
     setScreen('setup');
@@ -66,6 +67,7 @@ export default function App() {
     update((current) => withCurrent(current, game));
     setScreen('game');
   };
+  const unfinished = !!data.current?.moves.length && !data.current.outcome;
   let content: ReactNode = null;
   if (!ready)
     content = (
@@ -99,7 +101,7 @@ export default function App() {
               </Row>
             </Panel>
             <Boundary ui={ui} board>
-              <NativeBoard view={data.current ? viewGame(data.current) : opening} ui={ui} />
+              <NativeBoard view={preview} ui={ui} />
             </Boundary>
             <Label ui={ui} muted>
               {copy.engineNote}
@@ -108,7 +110,7 @@ export default function App() {
         );
         break;
       case 'setup':
-        content = <Setup key={mode} mode={mode} ui={ui} onStart={start} />;
+        content = <Setup key={mode} mode={mode} ui={ui} replacing={unfinished} onStart={start} />;
         break;
       case 'game':
         content = data.current ? (
@@ -122,7 +124,7 @@ export default function App() {
             }}
           />
         ) : (
-          <Setup mode={mode} ui={ui} onStart={start} />
+          <Setup mode={mode} ui={ui} replacing={false} onStart={start} />
         );
         break;
       case 'learn':

@@ -46,10 +46,12 @@ export function PieceMesh({
   useEffect(() => {
     if (group.current) group.current.scale.setScalar(reduced ? 1 : piece.kind === 'p' ? 0.6 : 0.65);
   }, [piece.kind, reduced]);
-  useFrame((_, delta) => {
+  // Frames are drawn on request, so a moving piece asks for the next one and a resting board costs nothing.
+  useFrame(({ invalidate }, delta) => {
     const mesh = group.current;
     if (!mesh) return;
     const dt = Math.min(delta, 1 / 60);
+    let moving = false;
     const omega = (2 * Math.PI) / springs.snappy.response;
     for (const axis of [0, 1, 2] as const) {
       const key = (['x', 'y', 'z'] as const)[axis];
@@ -63,9 +65,11 @@ export function PieceMesh({
         speed + (omega * omega * (destination - mesh.position[key]) - 2 * springs.snappy.damping * omega * speed) * dt;
       velocity.current[axis] = nextSpeed;
       mesh.position[key] += nextSpeed * dt;
+      if (Math.abs(destination - mesh.position[key]) + Math.abs(nextSpeed) > 0.002) moving = true;
     }
     const desired = piece.alive ? 1 : 0;
     mesh.scale.setScalar(reduced ? desired : mesh.scale.x + (desired - mesh.scale.x) * Math.min(1, dt * 18));
+    if (moving || Math.abs(desired - mesh.scale.x) > 0.002) invalidate();
   });
   const choose = (event: ThreeEvent<MouseEvent>) => {
     event.stopPropagation();

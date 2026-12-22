@@ -71,3 +71,37 @@ it('refuses illegal robot output and ignores cancelled late results', async () =
   await act(async () => pending.resolve?.({ move: 'e5', nodes: 1, depth: 1 }));
   expect(changes).toHaveLength(0);
 });
+
+const dark = (data: LibraryData): LibraryData => ({ ...data, settings: { ...data.settings, theme: 'dark' } });
+it('never overwrites games saved by a newer version or games it failed to read, until the player erases them', async () => {
+  const newer = JSON.stringify({ schemaVersion: 3, games: ['precious'] });
+  let stored: string | null = newer;
+  const storage: StringStorage = {
+    get: async () => stored,
+    set: async (value) => {
+      stored = value;
+    },
+    remove: async () => {
+      stored = null;
+    },
+  };
+  const hook = await renderHook(() => useLibrary(storage));
+  await waitFor(() => expect(hook.result.current.storageError).toBe(copy.newerData));
+  await act(async () => hook.result.current.update(dark));
+  expect(hook.result.current.data.settings.theme).toBe('dark');
+  expect(stored).toBe(newer);
+  const busy = {
+    ...storage,
+    get: async () => {
+      throw new Error('busy');
+    },
+  };
+  const failed = await renderHook(() => useLibrary(busy));
+  await waitFor(() => expect(failed.result.current.storageError).toBe(copy.storageError));
+  await act(async () => failed.result.current.update(dark));
+  expect(stored).toBe(newer);
+  await act(async () => hook.result.current.reset());
+  await act(async () => hook.result.current.update(dark));
+  expect(stored).toContain('"schemaVersion":2');
+  expect(hook.result.current.storageError).toBe('');
+});

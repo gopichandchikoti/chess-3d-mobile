@@ -1,5 +1,5 @@
 import { MAX_PLIES, parseFen, restoreChess } from './chess';
-import type { GameRecord, LibraryData, Outcome } from './contracts';
+import type { GameRecord, LibraryData, Outcome, Theme } from './contracts';
 import { emptyLibrary, isObject, MAX_HISTORY, MAX_STORAGE_LENGTH } from './schema';
 
 export {
@@ -22,6 +22,9 @@ function isOutcome(value: unknown): value is Outcome | null {
     )
   );
 }
+const isTheme = (value: unknown): value is Theme => value === 'system' || value === 'light' || value === 'dark';
+const isBoolean = (value: unknown): value is boolean => typeof value === 'boolean';
+const isLesson = (value: unknown): value is string => typeof value === 'string' && /^lesson-[1-6]$/.test(value);
 /** Only validated move histories cross the storage and worker boundaries. Unknown properties are ignored. */
 export function readRecord(value: unknown): GameRecord | null {
   if (!isObject(value) || typeof value.id !== 'string' || !/^[a-zA-Z0-9-]{1,80}$/.test(value.id)) return null;
@@ -61,7 +64,9 @@ export function readRecord(value: unknown): GameRecord | null {
   }
   return record;
 }
-export type StorageIssue = 'corrupt' | 'oversized' | 'unsupported' | null;
+export type StorageIssue = 'corrupt' | 'oversized' | 'unsupported' | 'partial' | null;
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+/** Damage in one stored entry costs only that entry; the 'partial' issue says something was left out. */
 export function decodeLibrary(raw: string | null): { data: LibraryData; issue: StorageIssue } {
   const fallback = emptyLibrary();
   if (raw === null) return { data: fallback, issue: null };
@@ -73,49 +78,40 @@ export function decodeLibrary(raw: string | null): { data: LibraryData; issue: S
     return { data: fallback, issue: 'corrupt' };
   }
   if (!isObject(value)) return { data: fallback, issue: 'corrupt' };
-  if (value.schemaVersion === 1 && (value.theme === 'light' || value.theme === 'dark' || value.theme === 'system')) {
+  if (value.schemaVersion === 1 && isTheme(value.theme)) {
     return { data: { ...fallback, settings: { ...fallback.settings, theme: value.theme } }, issue: null };
   }
   if (value.schemaVersion !== 2) return { data: fallback, issue: 'unsupported' };
-  const settings = value.settings;
-  if (
-    !isObject(settings) ||
-    !['system', 'light', 'dark'].includes(String(settings.theme)) ||
-    typeof settings.reducedMotion !== 'boolean' ||
-    typeof settings.showLegal !== 'boolean' ||
-    typeof settings.autoRotate !== 'boolean'
-  )
-    return { data: fallback, issue: 'corrupt' };
-  if (
-    !Array.isArray(value.history) ||
-    value.history.length > MAX_HISTORY ||
-    !Array.isArray(value.lessons) ||
-    value.lessons.length > 12
-  )
-    return { data: fallback, issue: 'corrupt' };
-  const current = value.current === null ? null : readRecord(value.current);
-  const history = value.history.map(readRecord);
-  if ((value.current !== null && !current) || history.some((record) => record === null || record.outcome === null))
-    return { data: fallback, issue: 'corrupt' };
-  const lessons = value.lessons.filter(
-    (lesson: unknown): lesson is string => typeof lesson === 'string' && /^lesson-[1-6]$/.test(lesson),
-  );
-  if (lessons.length !== value.lessons.length) return { data: fallback, issue: 'corrupt' };
-  const theme = settings.theme;
-  if (theme !== 'system' && theme !== 'light' && theme !== 'dark') return { data: fallback, issue: 'corrupt' };
-  return {
-    data: {
-      schemaVersion: 2,
-      settings: {
-        theme,
-        reducedMotion: settings.reducedMotion,
-        showLegal: settings.showLegal,
-        autoRotate: settings.autoRotate,
-      },
-      current,
-      history: history.filter((record): record is GameRecord => record !== null),
-      lessons: [...new Set(lessons)],
-    },
-    issue: null,
+  let dropped = false;
+  const keep = <T>(stored: unknown, valid: (stored: unknown) => stored is T, otherwise: T): T => {
+    if (valid(stored)) return stored;
+    dropped = true;
+    return otherwise;
   };
+  const settings = isObject(value.settings) ? value.settings : {};
+  const current = value.current === null ? null : readRecord(value.current);
+  const history = list(value.history)
+    .slice(0, MAX_HISTORY)
+    .map(readRecord)
+    .filter((record): record is GameRecord => record !== null && record.outcome !== null);
+  const lessons = list(value.lessons).filter(isLesson);
+  const data: LibraryData = {
+    schemaVersion: 2,
+    settings: {
+      theme: keep(settings.theme, isTheme, fallback.settings.theme),
+      reducedMotion: keep(settings.reducedMotion, isBoolean, fallback.settings.reducedMotion),
+      showLegal: keep(settings.showLegal, isBoolean, fallback.settings.showLegal),
+      autoRotate: keep(settings.autoRotate, isBoolean, fallback.settings.autoRotate),
+    },
+    current,
+    history,
+    lessons: [...new Set(lessons)],
+  };
+  const complete =
+    Array.isArray(value.history) &&
+    history.length === value.history.length &&
+    Array.isArray(value.lessons) &&
+    lessons.length === value.lessons.length &&
+    (current !== null || value.current === null);
+  return { data, issue: dropped || !complete ? 'partial' : null };
 }

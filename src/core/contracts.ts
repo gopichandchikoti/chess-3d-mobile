@@ -71,6 +71,8 @@ export interface StringStorage {
   get(): Promise<string | null>;
   set(value: string): Promise<void>;
   remove(): Promise<void>;
+  /** Reports a save made elsewhere, such as another browser tab. Returns a function that stops listening. */
+  watch?(changed: () => void): () => void;
 }
 export interface EngineResult {
   move: string;

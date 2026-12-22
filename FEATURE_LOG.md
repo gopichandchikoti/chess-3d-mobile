@@ -1,5 +1,20 @@
 # Feature log
 
+## [2026-12-22] Keep saved games safe, restore robot strength and answer after returning
+
+**Type**: Fix
+
+- The robot replies when the player leaves the app during its turn and comes back. Before, the game stopped until a retry or restart.
+- An iPhone notification or call banner no longer cancels the robot's move.
+- Hard and Medium search as deep as intended. Timer pauses had been using up most of their time.
+- Loading a FEN or PGN no longer removes the finished game before it from the history.
+- One damaged entry no longer discards every game, lesson and setting; saves from a newer version are never overwritten.
+- Setup says when a new game replaces one in progress.
+- The 3D board draws only when something moves, which saves battery.
+- Build tools updated for a critical security advisory; CI added. `scripts/android-smoke.cjs` accepts another emulator.
+
+Shared core files match chess-3d-web. No setup or schema change.
+
 ## [2026-10-27] Review standards and document the active application
 
 **Type**: Documentation / Audit

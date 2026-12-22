@@ -101,6 +101,10 @@ export const copy = {
     'Games stay on this device. Clearing browser or app storage deletes your progress. There is no cloud backup.',
   storageError:
     'Local data could not be read or saved. You can keep playing, but changes may not survive closing the app.',
+  partial: 'Some saved data was damaged and could not be restored. Everything else is still here.',
+  newerData:
+    'Your saved games were made by a newer version of Chess 3D. They are untouched, but nothing you do here will be saved until you load the latest version.',
+  replaceNote: 'You have a game in progress. Starting a new game replaces it.',
   corrupt:
     'Saved data could not be restored safely. Your current session starts fresh. Reset local data to clear the damaged copy.',
   close: 'Return to welcome',

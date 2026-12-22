@@ -1,4 +1,4 @@
-import type { Chess, Move } from 'chess.js';
+import type { Chess, Square } from 'chess.js';
 import { restoreChess, viewGame } from './chess';
 import type { Difficulty, EngineResult, GameRecord } from './contracts';
 export interface SearchRuntime {
@@ -18,9 +18,12 @@ export const SEARCH_LIMITS = {
 } as const;
 const values = { p: 100, n: 320, b: 335, r: 500, q: 900, k: 0 } as const;
 const MATE = 100000;
+/** Long enough that a browser's 4 ms minimum timer costs little, short enough to keep a phone screen responsive. */
+const SLICE_MS = 12;
 interface Context {
   nodes: number;
   started: number;
+  resumed: number;
   stopped: boolean;
   signal: AbortSignal;
   difficulty: Difficulty;
@@ -44,14 +47,25 @@ export function evaluate(game: Chess): number {
   if (game.isCheck()) score += game.turn() === 'w' ? -30 : 30;
   return score * (game.turn() === 'w' ? 1 : -1);
 }
-function order(moves: Move[]): Move[] {
-  return moves.sort((a, b) => priority(b) - priority(a) || a.san.localeCompare(b.san));
+/** Reads captures from the notation: chess.js needs about twenty times longer to describe each move in full. */
+function orderedMoves(game: Chess): string[] {
+  return game
+    .moves()
+    .map((san) => ({ san, priority: priority(game, san) }))
+    .sort((a, b) => b.priority - a.priority || a.san.localeCompare(b.san))
+    .map((move) => move.san);
 }
-function priority(move: Move): number {
+const pieceValue = (letter: string): number => values[letter.toLowerCase() as keyof typeof values];
+function priority(game: Chess, san: string): number {
+  const target = san.match(/x([a-h][1-8])/)?.[1];
+  const mover = san.match(/^[KQRBN]/)?.[0] ?? 'p';
+  const promotion = san.match(/=([QRBN])/)?.[1];
+  // A pawn taken en passant is not on the square its captor moves to.
+  const captured = target && (game.get(target as Square)?.type ?? 'p');
   return (
-    (move.captured ? values[move.captured] * 10 - values[move.piece] : 0) +
-    (move.promotion ? values[move.promotion] : 0) +
-    (move.san.includes('+') || move.san.includes('#') ? 50 : 0)
+    (captured ? pieceValue(captured) * 10 - pieceValue(mover) : 0) +
+    (promotion ? pieceValue(promotion) : 0) +
+    (/[+#]$/.test(san) ? 50 : 0)
   );
 }
 async function negamax(
@@ -65,19 +79,23 @@ async function negamax(
   if (context.signal.aborted) throw new Error('Search cancelled.');
   context.nodes += 1;
   const limits = SEARCH_LIMITS[context.difficulty];
-  if (context.nodes >= limits.nodes || context.runtime.now() - context.started >= limits.ms) {
+  const now = context.runtime.now();
+  if (context.nodes >= limits.nodes || now - context.started >= limits.ms) {
     context.stopped = true;
     return evaluate(game);
   }
-  if (context.nodes % 8 === 0) await context.runtime.yieldControl();
+  if (now - context.resumed >= SLICE_MS) {
+    await context.runtime.yieldControl();
+    context.resumed = context.runtime.now();
+  }
   if (game.isCheckmate()) return -MATE + ply;
   if (game.isStalemate() || game.isInsufficientMaterial() || game.isThreefoldRepetition() || game.isDrawByFiftyMoves())
     return 0;
   if (depth <= 0) return evaluate(game);
   let best = -MATE;
   let alpha = alphaStart;
-  for (const move of order(game.moves({ verbose: true }))) {
-    game.move(move.san);
+  for (const san of orderedMoves(game)) {
+    game.move(san);
     const score = -(await negamax(game, depth - 1, -beta, -alpha, context, ply + 1));
     game.undo();
     best = Math.max(best, score);
@@ -97,27 +115,30 @@ export async function search(
   const view = viewGame(gameRecord);
   if (view.outcome || view.legal.length === 0) throw new Error('No legal moves are available.');
   const game = restoreChess(gameRecord);
-  const moves = order(game.moves({ verbose: true }));
+  const moves = orderedMoves(game);
   const first = moves[0];
   if (!first) throw new Error('No legal moves are available.');
   if (difficulty === 'easy') {
-    const weighted = moves.flatMap((move) => Array.from({ length: move.captured ? 3 : 2 }, () => move));
+    const weighted = moves.flatMap((move) => Array.from({ length: move.includes('x') ? 3 : 2 }, () => move));
     const random = Math.min(0.999999, Math.max(0, runtime.random()));
-    return { move: weighted[Math.floor(random * weighted.length)]?.san ?? first.san, nodes: moves.length, depth: 1 };
+    return { move: weighted[Math.floor(random * weighted.length)] ?? first, nodes: moves.length, depth: 1 };
   }
-  const context: Context = { nodes: 0, started: runtime.now(), stopped: false, signal, difficulty, runtime };
-  let bestMove = first.san;
+  const started = runtime.now();
+  const context: Context = { nodes: 0, started, resumed: started, stopped: false, signal, difficulty, runtime };
+  let bestMove = first;
   let completedDepth = 0;
   for (let depth = 1; depth <= SEARCH_LIMITS[difficulty].depth; depth += 1) {
     let bestScore = -Infinity;
     let candidate = bestMove;
+    // Trying the previous favorite first gives a high score to beat, so weaker moves are refuted sooner.
+    moves.sort((a, b) => Number(b === bestMove) - Number(a === bestMove));
     for (const move of moves) {
-      game.move(move.san);
-      const score = -(await negamax(game, depth - 1, -MATE, MATE, context, 1));
+      game.move(move);
+      const score = -(await negamax(game, depth - 1, -MATE, -bestScore, context, 1));
       game.undo();
       if (score > bestScore) {
         bestScore = score;
-        candidate = move.san;
+        candidate = move;
       }
       if (context.stopped) break;
     }

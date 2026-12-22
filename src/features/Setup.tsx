@@ -7,10 +7,12 @@ import { Button, Label, Panel, Row } from '../design/controls';
 export function Setup({
   ui,
   mode: initial,
+  replacing,
   onStart,
 }: {
   ui: UI;
   mode: Mode;
+  replacing: boolean;
   onStart: (mode: Mode, difficulty: Difficulty, color: Color) => void;
 }) {
   const [mode, setMode] = useState(initial);
@@ -56,6 +58,11 @@ export function Setup({
             </Row>
           </Panel>
         </>
+      )}
+      {replacing && (
+        <Label ui={ui} muted>
+          {copy.replaceNote}
+        </Label>
       )}
       <Button label={copy.start} ui={ui} primary onPress={() => onStart(mode, difficulty, color)} />
     </View>

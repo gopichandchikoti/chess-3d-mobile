@@ -1,4 +1,4 @@
-import { useFrame } from '@react-three/fiber/native';
+import { useFrame, useThree } from '@react-three/fiber/native';
 import { useEffect, useState } from 'react';
 import { squares } from '../core/chess';
 import type { GameView, Square } from '../core/contracts';
@@ -17,6 +17,9 @@ export interface SceneProps {
   zoom: number;
 }
 function Camera({ yaw, zoom }: { yaw: number; zoom: number }) {
+  const invalidate = useThree((state) => state.invalidate);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: A turned or zoomed camera needs a frame of its own when the board is still.
+  useEffect(() => invalidate(), [yaw, zoom, invalidate]);
   useFrame(({ camera, size }) => {
     const distance = cameraDistance(zoom, size.width / Math.max(1, size.height));
     camera.position.set(Math.sin(yaw) * distance, distance * 0.95, Math.cos(yaw) * distance);

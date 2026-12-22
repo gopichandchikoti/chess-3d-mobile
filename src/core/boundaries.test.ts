@@ -41,7 +41,6 @@ describe('assistant and hostile boundary cases', () => {
       expect(readRecord({ ...record, ...change })).toBeNull();
     for (const change of [
       { settings: { ...emptyLibrary().settings, reducedMotion: 0 } },
-      { lessons: Array(13).fill('lesson-1') },
       { current: undefined },
       { history: [null] },
     ])
